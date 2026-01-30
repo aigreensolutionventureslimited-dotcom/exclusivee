@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Messages | Sanctuary</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <style>
+        :root { --bg: #0A0A0B; --sidebar: #161618; --pink: #FF007A; --text: #fff; }
+        body { background: var(--bg); color: var(--text); font-family: sans-serif; display: flex; height: 100vh; margin: 0; }
+        
+        /* Sidebar */
+        .sidebar { width: 300px; background: var(--sidebar); border-right: 1px solid #333; display: flex; flex-direction: column; }
+        .sidebar-header { padding: 20px; font-size: 1.5rem; font-weight: bold; border-bottom: 1px solid #333; }
+        .contact-list { flex: 1; overflow-y: auto; }
+        .contact-item { padding: 15px; display: flex; align-items: center; gap: 10px; cursor: pointer; border-bottom: 1px solid #222; }
+        .contact-item:hover { background: #222; }
+        .contact-item img { width: 40px; height: 40px; border-radius: 50%; }
+
+        /* Chat Area */
+        .chat-area { flex: 1; display: flex; flex-direction: column; }
+        .chat-header { padding: 15px; background: var(--sidebar); font-weight: bold; border-bottom: 1px solid #333; }
+        #messages { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+        .msg { max-width: 70%; padding: 10px 15px; border-radius: 15px; }
+        .mine { align-self: flex-end; background: var(--pink); }
+        .theirs { align-self: flex-start; background: #333; }
+
+        .input-box { padding: 20px; display: flex; gap: 10px; background: var(--bg); }
+        input { flex: 1; padding: 12px; border-radius: 20px; border: 1px solid #333; background: #111; color: white; outline: none; }
+        button { background: var(--pink); border: none; padding: 10px 20px; border-radius: 20px; color: white; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+    <div class="sidebar">
+        <div class="sidebar-header">Chats</div>
+        <div class="contact-list" id="contact-list"></div>
+    </div>
+
+    <div class="chat-area">
+        <div class="chat-header" id="chat-title">Select a friend to start</div>
+        <div id="messages"></div>
+        <form class="input-box" id="send-form">
+            <input type="text" id="msg-input" placeholder="Aa">
+            <button type="submit">Send</button>
+        </form>
+    </div>
+
+    <script>
+        const SB_URL = "https://ilcngmjvqpmuifrxjrwh.supabase.co"; 
+        const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlsY25nbWp2cXBtdWlmcnhqcndoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njg1NTQ4NzYsImV4cCI6MjA4NDEzMDg3Nn0.ir09_u0YiAwMZfLQ3w-DJnytDZ-lF1XbMJMJBdv8-us";
+        const supabaseClient = supabase.createClient(SB_URL, SB_KEY);
+
+        let myId, activeRoom, activeName;
+
+        async function init() {
+            const { data: { session } } = await supabaseClient.auth.getSession();
+            myId = session.user.id;
+            
+            // Get friends from the View we created
+            const { data: friends } = await supabaseClient.from('friends_list').select('*').eq('owner_id', myId);
+            const list = document.getElementById('contact-list');
+
+            friends.forEach(f => {
+                const room = [myId, f.friend_id].sort().join("_");
+                list.innerHTML += `
+                    <div class="contact-item" onclick="openChat('${room}', '${f.username}')">
+                        <img src="${f.avatar_url || 'https://via.placeholder.com/40'}" />
+                        <div>${f.username}</div>
+                    </div>`;
+            });
+        }
+
+        async function openChat(room, name) {
+            activeRoom = room; activeName = name;
+            document.getElementById('chat-title').innerText = name;
+            const { data: msgs } = await supabaseClient.from('chat_messages').select('*').eq('room_id', room).order('created_at');
+            const box = document.getElementById('messages');
+            box.innerHTML = '';
+            msgs.forEach(m => {
+                const div = document.createElement('div');
+                div.className = `msg ${m.sender_id === myId ? 'mine' : 'theirs'}`;
+                div.innerText = m.content;
+                box.appendChild(div);
+            });
+            box.scrollTop = box.scrollHeight;
+        }
+
+        document.getElementById('send-form').onsubmit = async (e) => {
+            e.preventDefault();
+            const input = document.getElementById('msg-input');
+            if(!input.value || !activeRoom) return;
+            await supabaseClient.from('chat_messages').insert([{ room_id: activeRoom, sender_id: myId, content: input.value, sender_name: 'Me' }]);
+            input.value = '';
+            openChat(activeRoom, activeName);
+        };
+
+        init();
+    </script>
+</body>
+</html>
